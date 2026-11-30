@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ギルド戦 管理</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0b1220"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{--bg:#0b1220;--panel:#121d30;--panel2:#19263b;--line:#2b3b54;--txt:#edf3fb;--muted:#9eafc5;--accent:#77d3c2}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(180deg,#0b1220,#101a2b);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--txt)}
+header{position:sticky;top:0;z-index:5;background:#0b1220eF;backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding:14px 16px}
+h1{font-size:20px;margin:0 0 4px}header p{margin:0;color:var(--muted);font-size:12px}
+main{max-width:760px;margin:auto;padding:14px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}.stat span{font-size:12px;color:var(--muted)}.stat strong{display:block;font-size:22px;margin-top:3px}
+.toolbar{display:flex;gap:8px;margin:14px 0;flex-wrap:wrap}.toolbar input,.toolbar select{flex:1;min-width:125px}
+input,select,textarea,button{font:inherit;color:var(--txt);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px}
+button{cursor:pointer}button.primary{background:#276a62;border-color:#348e82}button.small{padding:7px 10px;font-size:13px}
+.list{display:grid;gap:10px}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.cardtop{padding:13px;display:flex;align-items:center;gap:10px;cursor:pointer}.rank{width:30px;height:30px;display:grid;place-items:center;background:var(--panel2);border-radius:10px;color:var(--accent);font-weight:700}
+.identity{min-width:0;flex:1}.name{font-weight:700;font-size:16px;overflow-wrap:anywhere}.meta{color:var(--muted);font-size:12px;margin-top:3px}.power{font-weight:700;text-align:right;white-space:nowrap}
+.badge{border-radius:20px;padding:5px 9px;font-size:12px;font-weight:700;white-space:nowrap}.参加{background:#174b3a;color:#a7f3d0}.欠席{background:#542b37;color:#fecdd3}.未定{background:#574522;color:#fde68a}.未回答{background:#35445a;color:#dbeafe}
+.details{display:none;border-top:1px solid var(--line);padding:12px}.card.open .details{display:block}.characters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.char{border-radius:12px;padding:10px;color:#102033;min-height:94px}.char .cname{font-weight:800;font-size:14px;overflow-wrap:anywhere}.char .cpower{font-size:15px;font-weight:700;margin-top:6px}.char .slot{font-size:11px;opacity:.7}
+火{background:#ffc5bd}.水{background:#b9ddff}.木{background:#bce9ca}.光{background:#fff0a9}.闇{background:#d7c7fa}.その他{background:#d8dee8}
+.edit{display:grid;gap:8px;margin-top:12px}.memberedit{display:grid;grid-template-columns:1fr 1fr;gap:8px}.char-edit{display:grid;grid-template-columns:1.3fr .8fr .75fr;gap:6px}
+.footer-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.empty{text-align:center;color:var(--muted);padding:30px 12px}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--txt);width:min(95%,520px)}dialog::backdrop{background:#0009}.dialogbody{display:grid;gap:10px}.actions{display:flex;justify-content:flex-end;gap:8px}
+@media(min-width:650px){.stats{grid-template-columns:repeat(4,1fr)}}
+</style></head>
+<body>
+<header><h1>⚔️ ギルド戦 管理</h1><p>カードをタップして6体編成を展開 · データはこの端末のブラウザに保存</p></header>
+<main>
+<section class="stats" id="stats"></section>
+<div class="toolbar"><input id="search" placeholder="メンバー名検索"><select id="sort"><option value="power">戦力順（高→低）</option><option value="name">名前順</option></select><select id="filter"><option value="参加">参加者のみ</option><option value="all">全員</option><option value="欠席">欠席</option><option value="未定">未定</option><option value="未回答">未回答</option></select></div>
+<div class="footer-actions"><button class="primary" id="add">＋ メンバー追加</button><button class="small" id="export">データを書き出す</button><button class="small" id="import">読み込み</button><button class="small" id="reset">初期化</button><input id="file" type="file" accept="application/json" hidden></div>
+<div class="list" id="list"></div>
+<p style="color:var(--muted);font-size:12px;line-height:1.6">※保存はこのブラウザ・端末内のみです。別端末へ移す場合は「データを書き出す」でJSONを保存し、移行先で読み込んでください。</p>
+</main>
+<dialog id="dlg"><form method="dialog" class="dialogbody"><h2 id="dlgtitle">メンバー</h2><label>メンバー名<input id="nm" required></label><label>出欠<select id="att"><option>参加</option><option>欠席</option><option>未定</option><option>未回答</option></select></label><div id="chars"></div><div class="actions"><button value="cancel">キャンセル</button><button class="primary" id="save" value="save">保存</button></div></form></dialog>
+<script>
+const ATTR=["火","水","木","光","闇","その他"],ATT=["参加","欠席","未定","未回答"];
+let data=JSON.parse(localStorage.getItem("guildwar_data")||"[]"), editId=null;
+function blank(){return {id:crypto.randomUUID(),name:"",attendance:"未回答",chars:Array.from({length:6},()=>({name:"",power:0,attr:"その他"}))}}
+function saveLocal(){localStorage.setItem("guildwar_data",JSON.stringify(data))}
+function total(m){return m.chars.reduce((s,c)=>s+(Number(c.power)||0),0)}
+function fmt(n){return Number(n||0).toLocaleString("ja-JP")}
+function renderStats(){let p=data.filter(x=>x.attendance==="参加");document.getElementById("stats").innerHTML=[
+["参加",p.length],["欠席",data.filter(x=>x.attendance==="欠席").length],["未定",data.filter(x=>x.attendance==="未定").length],["参加総戦力",fmt(p.reduce((s,m)=>s+total(m),0))]
+].map(([a,b])=>`<div class="stat"><span>${a}</span><strong>${b}</strong></div>`).join("")}
+function render(){renderStats();let q=document.getElementById("search").value.toLowerCase(),f=document.getElementById("filter").value,s=document.getElementById("sort").value;
+let arr=data.filter(m=>(m.name||"").toLowerCase().includes(q)&&(f==="all"||m.attendance===f));arr.sort((a,b)=>s==="name"?(a.name||"").localeCompare(b.name||""):total(b)-total(a));
+let list=document.getElementById("list");if(!arr.length){list.innerHTML='<div class="empty">表示するメンバーがいません。<br>「メンバー追加」から登録できます。</div>';return}
+list.innerHTML=arr.map((m,i)=>`<article class="card" data-id="${m.id}"><div class="cardtop"><div class="rank">${i+1}</div><div class="identity"><div class="name">${esc(m.name||"名前未設定")}</div><div class="meta">6体編成 · タップで展開</div></div><div class="power">${fmt(total(m))}</div><span class="badge ${m.attendance}">${m.attendance}</span></div><div class="details"><div class="characters">${m.chars.map((c,k)=>`<div class="char ${ATTR.includes(c.attr)?c.attr:"その他"}"><div class="slot">${k+1}枠 · ${c.attr||"その他"}</div><div class="cname">${esc(c.name||"未登録")}</div><div class="cpower">${fmt(c.power)} </div></div>`).join("")}</div><div class="footer-actions"><button class="small editbtn">編成・出欠を編集</button><button class="small delbtn">削除</button></div></div></article>`).join("");
+list.querySelectorAll(".cardtop").forEach(el=>el.onclick=()=>el.parentElement.classList.toggle("open"));
+list.querySelectorAll(".editbtn").forEach(el=>el.onclick=e=>{e.stopPropagation();openEdit(el.closest(".card").dataset.id)});
+list.querySelectorAll(".delbtn").forEach(el=>el.onclick=e=>{e.stopPropagation();let id=el.closest(".card").dataset.id;if(confirm("このメンバーを削除しますか？")){data=data.filter(m=>m.id!==id);saveLocal();render()}});
+}
+function esc(s){return String(s??"").replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[x]))}
+function openEdit(id){editId=id;let m=id?data.find(x=>x.id===id):blank();document.getElementById("nm").value=m.name;document.getElementById("att").value=m.attendance;document.getElementById("dlgtitle").textContent=id?"メンバー編集":"メンバー追加";
+document.getElementById("chars").innerHTML=m.chars.map((c,i)=>`<div style="margin:10px 0"><strong>${i+1}枠</strong><div class="char-edit"><input class="cn" placeholder="キャラ名" value="${esc(c.name)}"><input class="cp" type="number" inputmode="numeric" min="0" placeholder="戦力" value="${Number(c.power)||0}"><select class="ca">${ATTR.map(a=>`<option ${a===c.attr?"selected":""}>${a}</option>`).join("")}</select></div></div>`).join("");document.getElementById("dlg").showModal();if(!id)editId=m.id;window.temp=m}
+document.getElementById("save").onclick=e=>{e.preventDefault();let m=window.temp;m.name=document.getElementById("nm").value.trim();m.attendance=document.getElementById("att").value;m.chars=[...document.querySelectorAll("#chars>div")].map(div=>({name:div.querySelector(".cn").value.trim(),power:Number(div.querySelector(".cp").value)||0,attr:div.querySelector(".ca").value}));let ix=data.findIndex(x=>x.id===m.id);if(ix<0)data.push(m);else data[ix]=m;saveLocal();document.getElementById("dlg").close();render()};
+document.getElementById("add").onclick=()=>openEdit(null);
+["search","sort","filter"].forEach(id=>document.getElementById(id).addEventListener("input",render));
+document.getElementById("export").onclick=()=>{let blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="guildwar-data.json";a.click();URL.revokeObjectURL(a.href)};
+document.getElementById("import").onclick=()=>document.getElementById("file").click();
+document.getElementById("file").onchange=e=>{let f=e.target.files[0];if(!f)return;let reader=new FileReader();reader.onload=()=>{try{let x=JSON.parse(reader.result);if(Array.isArray(x)){data=x;saveLocal();render()}else alert("ファイル形式が違います")}catch{alert("読み込みに失敗しました")}};reader.readAsText(f)};
+document.getElementById("reset").onclick=()=>{if(confirm("保存データをすべて消去しますか？")){data=[];saveLocal();render()}};
+render();
+if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));}
+</script></body></html>

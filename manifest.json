@@ -1,0 +1,10 @@
+{
+  "name": "ギルド戦 管理",
+  "short_name": "ギルド戦",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "orientation": "portrait",
+  "icons": []
+}
